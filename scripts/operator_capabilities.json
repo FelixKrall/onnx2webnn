@@ -506,7 +506,7 @@
   {
     "name": "Gelu",
     "status": "Direct WebNN",
-    "scope": "Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply.",
+    "scope": "Opset 20+. Exact GELU maps directly. The tanh approximation uses a float32 decomposition with casts for float16 inputs.",
     "perf_impact": "",
     "perf_limited": false,
     "domain": "ai.onnx"
@@ -1058,7 +1058,7 @@
   {
     "name": "ReduceL1",
     "status": "Direct WebNN",
-    "scope": "Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply.",
+    "scope": "Axes must be static. Missing or empty axes reduce all dimensions unless noop_with_empty_axes is set.",
     "perf_impact": "",
     "perf_limited": false,
     "domain": "ai.onnx"
@@ -1066,7 +1066,7 @@
   {
     "name": "ReduceL2",
     "status": "Direct WebNN",
-    "scope": "Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply.",
+    "scope": "Axes must be static. Missing or empty axes reduce all dimensions unless noop_with_empty_axes is set.",
     "perf_impact": "",
     "perf_limited": false,
     "domain": "ai.onnx"
@@ -1074,7 +1074,7 @@
   {
     "name": "ReduceLogSum",
     "status": "Direct WebNN",
-    "scope": "Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply.",
+    "scope": "Axes must be static. Missing or empty axes reduce all dimensions unless noop_with_empty_axes is set.",
     "perf_impact": "",
     "perf_limited": false,
     "domain": "ai.onnx"
@@ -1082,7 +1082,7 @@
   {
     "name": "ReduceLogSumExp",
     "status": "Direct WebNN",
-    "scope": "Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply.",
+    "scope": "Axes must be static. Missing or empty axes reduce all dimensions unless noop_with_empty_axes is set.",
     "perf_impact": "",
     "perf_limited": false,
     "domain": "ai.onnx"
@@ -1090,7 +1090,7 @@
   {
     "name": "ReduceMax",
     "status": "Direct WebNN",
-    "scope": "Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply.",
+    "scope": "Axes must be static. Missing or empty axes reduce all dimensions unless noop_with_empty_axes is set.",
     "perf_impact": "",
     "perf_limited": false,
     "domain": "ai.onnx"
@@ -1098,7 +1098,7 @@
   {
     "name": "ReduceMean",
     "status": "Direct WebNN",
-    "scope": "Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply.",
+    "scope": "Axes must be static. Missing or empty axes reduce all dimensions unless noop_with_empty_axes is set.",
     "perf_impact": "",
     "perf_limited": false,
     "domain": "ai.onnx"
@@ -1106,7 +1106,7 @@
   {
     "name": "ReduceMin",
     "status": "Direct WebNN",
-    "scope": "Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply.",
+    "scope": "Axes must be static. Missing or empty axes reduce all dimensions unless noop_with_empty_axes is set.",
     "perf_impact": "",
     "perf_limited": false,
     "domain": "ai.onnx"
@@ -1114,7 +1114,7 @@
   {
     "name": "ReduceProd",
     "status": "Direct WebNN",
-    "scope": "Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply.",
+    "scope": "Axes must be static. Missing or empty axes reduce all dimensions unless noop_with_empty_axes is set.",
     "perf_impact": "",
     "perf_limited": false,
     "domain": "ai.onnx"
@@ -1122,7 +1122,7 @@
   {
     "name": "ReduceSum",
     "status": "Direct WebNN",
-    "scope": "Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply.",
+    "scope": "Axes must be static. Missing or empty axes reduce all dimensions unless noop_with_empty_axes is set.",
     "perf_impact": "",
     "perf_limited": false,
     "domain": "ai.onnx"
@@ -1130,7 +1130,7 @@
   {
     "name": "ReduceSumSquare",
     "status": "Direct WebNN",
-    "scope": "Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply.",
+    "scope": "Axes must be static. Missing or empty axes reduce all dimensions unless noop_with_empty_axes is set.",
     "perf_impact": "",
     "perf_limited": false,
     "domain": "ai.onnx"

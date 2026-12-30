@@ -1,5 +1,5 @@
-> **Last edited:** `2026-12-30T00:26:02Z`<br>
-> **Checkout:** `cleanup/webnn-only-io` at `bce78f9`
+> **Last edited:** `2026-12-30T16:04:45Z`<br>
+> **Checkout:** `cleanup/webnn-only-io` at `eeceb77`
 >
 > **Freshness:** Use this document only when this provenance is recent relative to the relevant
 > code and commits; otherwise verify the implementation, tests, and Git history before relying
@@ -59,19 +59,33 @@ against RustNN `main` on Linux and macOS; it is diagnostic and can be run manual
 For local RustNN development, override the Git dependency with
 `cargo --config 'patch."https://github.com/rustnn/rustnn".rustnn.path="../rustnn"' check`.
 
+## Migrating from webnn-graph
+
+The [convert command](#convert) replaces `webnn-graph convert-onnx` for ONNX import.
+
+```sh
+onnx2webnn convert --model model.onnx --output model.webnn
+```
+
+External constants go in a sibling `.safetensors` file. Use `--constant-folding` for optional
+optimizations and repeat `--override-dim NAME=VALUE` to specialize input shapes.
+
+In Rust, use `onnx2webnn::export_onnx` for files or `onnx2webnn::convert_onnx` for a RustNN
+`ValidatedGraph`.
+
 ## Convert
 
 ```powershell
 cargo run -- convert --model model.onnx --override-dim batch_size=1
 ```
 
-Dynamic ONNX inputs (unresolved symbolic dims kept as WebNN dynamic metadata):
+Prefer explicit bindings for symbolic dimensions. With `--experimental-dynamic-inputs`, the converter
+exports unresolved input dimensions as fixed upper bounds and drops their symbolic names.
 
 ```powershell
 cargo run -- convert --model model.onnx `
   --experimental-dynamic-inputs `
-  --override-dim batch_size=1 `
-  --override-dim sequence_length=1
+  --override-dim batch_size=1
 ```
 
 Building or validating dynamic graphs requires `cargo build --release --features dynamic-inputs`.
@@ -81,7 +95,8 @@ cached validation checks the graph before reference execution. Backend-specific 
 Validation currently allocates tensors at maximum bounded sizes, so smaller concrete feeds can fail
 with a size mismatch.
 
-Without CLI overrides, `model.dims.json` can supply dimension bindings. WebNN exports default
+Without CLI overrides, an adjacent `model.dims.json` can supply bindings as `{"batch_size":1}`
+or `{"freeDimensionOverrides":{"batch_size":1}}`. WebNN exports default
 to the OS cache's `onnx2webnn/webnn` directory; set `O2W_WEBNN_CACHE` to override it.
 Source ONNX files are read in place.
 
@@ -114,7 +129,7 @@ dynamic shapes or further specialization.
 | `--override-dim NAME=VALUE` | On `convert`, specialize the exported graph; on `validate`, size execution feeds. Repeatable; unnamed zero dims use `<input>_dim<axis>` |
 | `--pin-input NAME=VALUE` | On `convert`, freeze an input to a boolean/integer; on `validate`, supply the same pin for the reference run (repeatable) |
 | `--allow-missing-external-data` | Zero-fill absent external tensors for structural conversion |
-| `--experimental-dynamic-inputs` | Preserve unresolved symbolic dims as dynamic metadata during conversion |
+| `--experimental-dynamic-inputs` | Allow unresolved input dimensions using experimental bounds |
 | `--backend NAME` | Optional graph-build backend; required for every numerical validation. Names: `onnx`, `coreml`, `trtx`, `litert`, `cann`, `burn-cpu`; the runtime must be compiled in and available |
 | `--webnn PATH` | Select an existing `.webnn` file for `validate`, or omit for cache lookup |
 

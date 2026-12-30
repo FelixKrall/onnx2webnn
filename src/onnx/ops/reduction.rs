@@ -116,24 +116,36 @@ impl ReductionHandler {
             )));
         }
 
-        let mut axes: Option<Vec<i64>> = None;
+        let mut axes = None;
         let mut keepdims = 1i64;
-        for attr in node.attribute.as_slice() {
+        let mut noop = false;
+        for attr in &node.attribute {
             match attr.name.as_str() {
-                "axes" if !attr.ints.is_empty() => axes = Some(attr.ints.clone()),
+                "axes" => axes = Some(attr.ints.clone()),
                 "keepdims" => keepdims = attr.i,
+                "noop_with_empty_axes" => noop = attr.i != 0,
                 _ => {}
             }
         }
-        // Opset 18+ moved reduce axes from an attribute to a constant input.
-        if axes.is_none() {
-            if let Some(axes_name) = inputs.get(1).filter(|n| !n.is_empty()) {
-                axes = context
-                    .const_values
-                    .get(axes_name.as_str())
-                    .cloned()
-                    .filter(|v| !v.is_empty());
+        if let Some(name) = inputs.get(1).filter(|n| !n.is_empty()) {
+            if axes.is_some() {
+                return Err(OnnxError::InvalidShape(format!(
+                    "{} '{node_name}' has both axes input and attribute",
+                    node.op_type
+                )));
             }
+            if !b.is_empty_optional(name) {
+                axes = Some(context.const_values.get(name).cloned().ok_or_else(|| {
+                    OnnxError::unsupported_op(
+                        format!("{} with nonconstant axes", node.op_type),
+                        node_name,
+                    )
+                })?);
+            }
+        }
+        // WebNN distinguishes all axes (None) from no reduction (Some([])).
+        if axes.as_ref().is_none_or(Vec::is_empty) {
+            axes = noop.then(Vec::new);
         }
 
         let output_name = output_label(node, node_name);

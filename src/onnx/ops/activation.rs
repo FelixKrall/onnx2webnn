@@ -19,7 +19,7 @@
 // Activation and unary math operators. Plain unary ops (Relu, Sqrt, Floor, ...) plus parametric
 // activations (Elu, LeakyRelu, HardSigmoid), Clip -> clamp, and PRelu (binary).
 
-use crate::onnx::builder::{map_op_error, OnnxBuilder};
+use crate::onnx::builder::{descriptor_static, map_op_error, map_rustnn_error, OnnxBuilder};
 use crate::onnx::convert::{sanitize_identifier, OnnxError};
 use crate::onnx::ops::{ConversionContext, ConversionResult, OpHandler};
 use crate::protos::onnx::{NodeProto, TensorProto, TensorProto_DataType};
@@ -90,6 +90,7 @@ impl OpHandler for ActivationHandler {
         };
 
         match op_type {
+            "Gelu" => return self.convert_gelu(node, &node_name, b),
             "Clip" => return self.convert_clip(node, &node_name, context, b),
             "PRelu" => return self.convert_prelu(node, &node_name, b),
             "Elu" | "LeakyRelu" | "HardSigmoid" => {
@@ -113,7 +114,6 @@ impl OpHandler for ActivationHandler {
 
         let webnn_op = match op_type {
             "Relu" => "relu",
-            "Gelu" => "gelu",
             "Tanh" => "tanh",
             "Sigmoid" => "sigmoid",
             "Sqrt" => "sqrt",
@@ -137,17 +137,105 @@ impl OpHandler for ActivationHandler {
             _ => return Err(OnnxError::unsupported_op(op_type.to_string(), node_name)),
         };
 
-        self.convert_unary(node, &node_name, webnn_op, context, b)
+        self.convert_unary(node, &node_name, webnn_op, b)
     }
 }
 
 impl ActivationHandler {
+    fn convert_gelu(
+        &self,
+        node: &NodeProto,
+        name: &str,
+        b: &mut OnnxBuilder<'_, '_, '_>,
+    ) -> Result<ConversionResult, OnnxError> {
+        if !matches!(node.domain.as_str(), "" | "ai.onnx" | "com.microsoft") {
+            return Err(OnnxError::unsupported_op(
+                format!("{}::Gelu", node.domain),
+                name,
+            ));
+        }
+        if node.input.len() != 1
+            || node.output.len() != 1
+            || node.input[0].is_empty()
+            || node.output[0].is_empty()
+        {
+            return Err(OnnxError::InvalidShape(format!(
+                "Gelu '{name}' expects one input and one output"
+            )));
+        }
+        let mut attrs = node.attribute.iter().filter(|a| a.name == "approximate");
+        let Some(mode) = attrs.next() else {
+            return self.convert_unary(node, name, "gelu", b);
+        };
+        if node.domain == "com.microsoft"
+            || attrs.next().is_some()
+            || mode.r#type != crate::protos::onnx::attribute_proto::AttributeType::String as i32
+            || !matches!(mode.s.as_slice(), b"none" | b"tanh")
+        {
+            return Err(OnnxError::Validation(format!(
+                "Invalid Gelu approximate attribute on '{name}'"
+            )));
+        }
+        if mode.s == b"none" {
+            return self.convert_unary(node, name, "gelu", b);
+        }
+
+        let output = output_name_for(node, name);
+        let x = b.resolve_operand(&node.input[0])?;
+        let dtype = b
+            .builder
+            .rustnn_operand_data_type(x)
+            .map_err(map_rustnn_error)?;
+        // Evaluate the cubic in float32 even for half inputs, then round only the result.
+        let x = match dtype {
+            DataType::Float16 => b.builder.cast(x, DataType::Float32).map_err(map_op_error)?,
+            DataType::Float32 => x,
+            _ => {
+                return Err(OnnxError::unsupported_op(
+                    "Gelu requires float16 or float32",
+                    name,
+                ))
+            }
+        };
+        // Rank-zero constants preserve scalar inputs and stay out of the ONNX name map.
+        let desc = descriptor_static(DataType::Float32, &[])?;
+        let mut scalar = |v: f32| {
+            b.builder
+                .constant_from_bytes(&desc, v.to_le_bytes().to_vec())
+                .map_err(map_rustnn_error)
+        };
+        let half = scalar(0.5)?;
+        let one = scalar(1.0)?;
+        let coefficient = scalar(0.044715)?;
+        let scale = scalar((2.0_f64 / std::f64::consts::PI).sqrt() as f32)?;
+        let square = b.builder.mul(x, x).map_err(map_op_error)?;
+        let cube = b.builder.mul(square, x).map_err(map_op_error)?;
+        let cubic = b.builder.mul(coefficient, cube).map_err(map_op_error)?;
+        let polynomial = b.builder.add(x, cubic).map_err(map_op_error)?;
+        let scaled = b.builder.mul(scale, polynomial).map_err(map_op_error)?;
+        let tanh = b.builder.tanh(scaled).map_err(map_op_error)?;
+        let gate = b.builder.add(one, tanh).map_err(map_op_error)?;
+        let half_x = b.builder.mul(half, x).map_err(map_op_error)?;
+        let out = if dtype == DataType::Float16 {
+            let result = b.builder.mul(half_x, gate).map_err(map_op_error)?;
+            cast_to_dtype(b, result, dtype, &output)?
+        } else {
+            b.builder
+                .mul_with_options(half_x, gate, OnnxBuilder::labeled_options(&output))
+                .map_err(map_op_error)?
+        };
+        record_output(b, node, &output, out);
+        Ok(ConversionResult {
+            lowering: Some(crate::onnx::ops::catalog::LoweringPath::Decomposed),
+            ..Default::default()
+        })
+    }
+
     fn convert_unary(
         &self,
         node: &NodeProto,
         node_name: &str,
         webnn_op: &str,
-        _context: &ConversionContext,
         b: &mut OnnxBuilder<'_, '_, '_>,
     ) -> Result<ConversionResult, OnnxError> {
         let inputs = node.input.as_slice();
@@ -906,7 +994,6 @@ fn exp_and_exp_neg(
     Ok((exp_pos, exp_neg))
 }
 
-#[allow(dead_code)]
 fn cast_to_dtype(
     b: &mut OnnxBuilder<'_, '_, '_>,
     operand: MLOperand,

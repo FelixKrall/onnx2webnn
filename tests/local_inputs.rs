@@ -406,3 +406,55 @@ fn numerical_disagreement_fails_validation() {
     .expect_err("numerical disagreement must fail validation");
     assert!(error.to_string().contains("mismatch"), "{error}");
 }
+
+#[test]
+fn exported_tanh_gelu_matches_ort_including_half_precision_tails() {
+    use onnx2webnn::{export_onnx, validate_cached_model_with_inputs, ConvertOptions};
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("gelu.onnx");
+    let output = dir.path().join("gelu.webnn");
+    let values = [-65504.0_f32, -4.0, -2.707, 0.0, 2.707, 65504.0];
+    for dtype in [TensorProto_DataType::Float, TensorProto_DataType::Float16] {
+        let shape = [values.len() as i64];
+        let fixture = model(
+            20,
+            graph(
+                "gelu",
+                vec![tensor_input("x", dtype as i32, &shape)],
+                vec![tensor_output("y", dtype as i32, &shape)],
+                vec![node(
+                    "Gelu",
+                    "gelu",
+                    &["x"],
+                    &["y"],
+                    &[attr_string("approximate", "tanh")],
+                )],
+                vec![],
+            ),
+        );
+        fs::write(&source, fixture.encode_to_vec()).unwrap();
+        for optimize in [false, true] {
+            export_onnx(
+                &source,
+                ConvertOptions {
+                    output_path: Some(output.clone()),
+                    optimize,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let data = if dtype == TensorProto_DataType::Float16 {
+                TensorData::Float16(values.map(|x| half::f16::from_f32(x).to_bits()).to_vec())
+            } else {
+                TensorData::Float32(values.to_vec())
+            };
+            let input = rustnn::OnnxInput {
+                name: "x".into(),
+                shape: vec![values.len()],
+                data,
+            };
+            validate_cached_model_with_inputs(&source, &output, vec![input], &HashMap::new())
+                .unwrap();
+        }
+    }
+}

@@ -87,8 +87,8 @@ Run validate separately to supply execution inputs without modifying the graph."
         #[command(flatten)]
         folding: FoldingArgs,
 
-        /// Preserve unresolved symbolic input dims as dynamic metadata (experimental;
-        /// with --backend, requires a build with --features dynamic-inputs)
+        /// Allow unresolved input dimensions (experimental). Exported inputs use their upper
+        /// bounds. With --backend, requires a build with --features dynamic-inputs.
         #[arg(long)]
         experimental_dynamic_inputs: bool,
     },

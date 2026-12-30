@@ -1,7 +1,7 @@
 # ONNX → WebNN operator conversion status
 
-> **Last edited:** `2026-11-04T12:07:35Z`<br>
-> **Checkout:** `feat/consolidate-cli` at `26173d3`
+> **Last edited:** `2026-12-30T16:04:09Z`<br>
+> **Checkout:** `cleanup/webnn-only-io` at `eeceb77`
 >
 > **Freshness:** Use this document only when this provenance is recent relative to the relevant
 > code and commits; otherwise verify the implementation, tests, and Git history before relying
@@ -127,7 +127,7 @@ The generated Python supported-op data derives from the same Rust catalog.
 | `Gather` | Direct WebNN | Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply. |  |  |
 | `GatherElements` | Direct WebNN | Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply. |  |  |
 | `GatherND` | Direct WebNN | Direct WebNN gatherND; ONNX batch_dims is currently ignored. |  |  |
-| `Gelu` | Direct WebNN | Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply. |  |  |
+| `Gelu` | Direct WebNN | Opset 20+. Exact GELU maps directly. The tanh approximation uses a float32 decomposition with casts for float16 inputs. |  |  |
 | `Gemm` | Direct WebNN | Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply. |  |  |
 | `GlobalAveragePool` | Direct WebNN | Direct WebNN pool; supported for the implemented 1-D/2-D spatial forms. |  |  |
 | `GlobalLpPool` | Unsupported | No current executable lowering. |  |  |
@@ -196,16 +196,16 @@ The generated Python supported-op data derives from the same Rust catalog.
 | `RandomUniformLike` | Unsupported | WebNN has no graph random-number operators. |  |  |
 | `Range` | Folded/static | Implemented for constant scalar or supported bounded-symbolic forms. |  |  |
 | `Reciprocal` | Direct WebNN | Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply. |  |  |
-| `ReduceL1` | Direct WebNN | Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply. |  |  |
-| `ReduceL2` | Direct WebNN | Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply. |  |  |
-| `ReduceLogSum` | Direct WebNN | Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply. |  |  |
-| `ReduceLogSumExp` | Direct WebNN | Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply. |  |  |
-| `ReduceMax` | Direct WebNN | Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply. |  |  |
-| `ReduceMean` | Direct WebNN | Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply. |  |  |
-| `ReduceMin` | Direct WebNN | Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply. |  |  |
-| `ReduceProd` | Direct WebNN | Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply. |  |  |
-| `ReduceSum` | Direct WebNN | Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply. |  |  |
-| `ReduceSumSquare` | Direct WebNN | Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply. |  |  |
+| `ReduceL1` | Direct WebNN | Axes must be static. Missing or empty axes reduce all dimensions unless noop_with_empty_axes is set. |  |  |
+| `ReduceL2` | Direct WebNN | Axes must be static. Missing or empty axes reduce all dimensions unless noop_with_empty_axes is set. |  |  |
+| `ReduceLogSum` | Direct WebNN | Axes must be static. Missing or empty axes reduce all dimensions unless noop_with_empty_axes is set. |  |  |
+| `ReduceLogSumExp` | Direct WebNN | Axes must be static. Missing or empty axes reduce all dimensions unless noop_with_empty_axes is set. |  |  |
+| `ReduceMax` | Direct WebNN | Axes must be static. Missing or empty axes reduce all dimensions unless noop_with_empty_axes is set. |  |  |
+| `ReduceMean` | Direct WebNN | Axes must be static. Missing or empty axes reduce all dimensions unless noop_with_empty_axes is set. |  |  |
+| `ReduceMin` | Direct WebNN | Axes must be static. Missing or empty axes reduce all dimensions unless noop_with_empty_axes is set. |  |  |
+| `ReduceProd` | Direct WebNN | Axes must be static. Missing or empty axes reduce all dimensions unless noop_with_empty_axes is set. |  |  |
+| `ReduceSum` | Direct WebNN | Axes must be static. Missing or empty axes reduce all dimensions unless noop_with_empty_axes is set. |  |  |
+| `ReduceSumSquare` | Direct WebNN | Axes must be static. Missing or empty axes reduce all dimensions unless noop_with_empty_axes is set. |  |  |
 | `RegexFullMatch` | Unsupported | WebNN has no string tensor/operation support. |  |  |
 | `Relu` | Direct WebNN | Direct standardized WebNN primitive; handler schema checks and WebNN operand-type limits apply. |  |  |
 | `Reshape` | Direct WebNN | Direct WebNN reshape; target shape must be build-time resolvable. |  |  |

@@ -204,7 +204,7 @@ pub struct ConvertOptions {
     pub free_dim_overrides: HashMap<String, u32>,
     /// Enable optional constant folding; required shape propagation always runs.
     pub optimize: bool,
-    /// Experimental: preserve unresolved dynamic input dimensions in graph metadata
+    /// Experimental: allow unresolved input dimensions. Exported inputs use their upper bounds.
     pub experimental_dynamic_inputs: bool,
     /// Graph inputs frozen to a constant (e.g. `use_cache_branch=false`),
     /// turning runtime `If` gates into constant ones that can be inlined.
@@ -530,27 +530,33 @@ impl OnnxConverter {
         }
 
         // Validate opset imports
+        let mut standard_opset = None;
         for import in self.model.opset_import.as_slice() {
             let domain = import.domain.as_str();
             let version = import.version;
-            let domain_name = if domain.is_empty() {
-                "ai.onnx".to_string()
-            } else {
-                domain.to_string()
-            };
-
-            if (domain.is_empty() || domain == "ai.onnx")
-                && !(MIN_SUPPORTED_OPSET..=MAX_SUPPORTED_OPSET).contains(&version)
-            {
-                return Err(OnnxError::UnsupportedOpset {
-                    domain: domain_name,
-                    version,
-                });
+            if domain.is_empty() || domain == "ai.onnx" {
+                if !(MIN_SUPPORTED_OPSET..=MAX_SUPPORTED_OPSET).contains(&version) {
+                    return Err(OnnxError::UnsupportedOpset {
+                        domain: "ai.onnx".into(),
+                        version,
+                    });
+                }
+                standard_opset = Some(version);
             }
         }
 
         let onnx_graph = self.model.graph.as_ref().unwrap();
         let mut operator_report = crate::onnx::ops::catalog::OperatorReport::new(&onnx_graph.node);
+        if standard_opset.is_none_or(|version| version < 20) {
+            if let Some(node) = onnx_graph.node.iter().find(|node| {
+                node.op_type == "Gelu" && matches!(node.domain.as_str(), "" | "ai.onnx")
+            }) {
+                return Err(OnnxError::unsupported_op(
+                    "Gelu requires ai.onnx opset 20 or later",
+                    &node.name,
+                ));
+            }
+        }
 
         // Fail fast on unsupported operators before any graph setup. Input/initializer
         // registration below can error on tensor kinds an unsupported op happens to use

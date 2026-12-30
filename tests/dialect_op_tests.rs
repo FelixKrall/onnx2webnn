@@ -539,3 +539,170 @@ fn matmul_integer_vector_zero_point_matches_ort() {
         10,
     );
 }
+
+#[test]
+fn gelu_approximation_preserves_scalar_shape_and_names() {
+    use onnx2webnn::test_models::prelude::*;
+    let fixture = model(
+        20,
+        graph(
+            "scalar_gelu",
+            vec![f32_input("x", &[]), f32_input("y__half", &[])],
+            vec![f32_output("y__square", &[])],
+            vec![
+                node(
+                    "Gelu",
+                    "gelu",
+                    &["x"],
+                    &["y"],
+                    &[attr_string("approximate", "tanh")],
+                ),
+                node("Add", "add", &["y", "y__half"], &["y__square"], &[]),
+            ],
+            vec![],
+        ),
+    );
+    assert_op_matches_ort(fixture, ExpectConvertOp::Success, 20);
+}
+
+#[test]
+fn gelu_defaults_to_exact_in_standard_and_legacy_domains() {
+    use onnx2webnn::test_models::prelude::*;
+    for domain in ["", "com.microsoft"] {
+        let mut op = node("Gelu", "gelu", &["x"], &["y"], &[]);
+        op.domain = domain.into();
+        let mut fixture = model(
+            20,
+            graph(
+                "exact",
+                vec![f32_input("x", &[4])],
+                vec![f32_output("y", &[4])],
+                vec![op],
+                vec![],
+            ),
+        );
+        if !domain.is_empty() {
+            fixture
+                .opset_import
+                .push(onnx2webnn::protos::onnx::OperatorSetIdProto {
+                    domain: domain.into(),
+                    version: 1,
+                });
+        }
+        assert_op_matches_ort(fixture, ExpectConvertOp::Success, 20);
+    }
+}
+
+#[test]
+fn gelu_rejects_invalid_modes_and_domains() {
+    use onnx2webnn::test_models::prelude::*;
+    let tanh = attr_string("approximate", "tanh");
+    for (opset, domain, attrs) in [
+        (19, "", vec![]),
+        (20, "", vec![attr_string("approximate", "TANH")]),
+        (20, "", vec![attr_int("approximate", 1)]),
+        (20, "", vec![tanh.clone(), tanh.clone()]),
+        (20, "com.microsoft", vec![tanh]),
+        (20, "unknown", vec![]),
+    ] {
+        let mut op = node("Gelu", "gelu", &["x"], &["y"], &attrs);
+        op.domain = domain.into();
+        let fixture = model(
+            opset,
+            graph(
+                "invalid_gelu",
+                vec![f32_input("x", &[2])],
+                vec![f32_output("y", &[2])],
+                vec![op],
+                vec![],
+            ),
+        );
+        assert_op_matches_ort(fixture, ExpectConvertOp::ConversionError, opset);
+    }
+}
+
+#[test]
+fn reductions_distinguish_empty_missing_and_dynamic_axes() {
+    use onnx2webnn::test_models::prelude::*;
+    for op in ["ReduceMean", "ReduceSumSquare"] {
+        for noop in [0, 1] {
+            let shape = if noop == 0 { [1, 1] } else { [2, 3] };
+            for empty in [true, false] {
+                let inputs: &[&str] = if empty { &["x", "axes"] } else { &["x"] };
+                let inits = if empty {
+                    vec![i64_init("axes", &[0], &[])]
+                } else {
+                    vec![]
+                };
+                let fixture = model(
+                    20,
+                    graph(
+                        "reduce",
+                        vec![f32_input("x", &[2, 3])],
+                        vec![f32_output("y", &shape)],
+                        vec![node(
+                            op,
+                            "reduce",
+                            inputs,
+                            &["y"],
+                            &[attr_int("noop_with_empty_axes", noop)],
+                        )],
+                        inits,
+                    ),
+                );
+                assert_op_matches_ort(fixture, ExpectConvertOp::Success, 20);
+            }
+        }
+    }
+    let dynamic = model(
+        20,
+        graph(
+            "runtime_axes",
+            vec![f32_input("x", &[2, 3]), i64_input("axes", &[1])],
+            vec![f32_output("y", &[2])],
+            vec![node(
+                "ReduceMin",
+                "min",
+                &["x", "axes"],
+                &["y"],
+                &[attr_int("keepdims", 0)],
+            )],
+            vec![],
+        ),
+    );
+    assert_op_matches_ort(dynamic, ExpectConvertOp::ConversionError, 20);
+}
+
+#[test]
+fn constant_negative_reduction_axes_drop_the_selected_dimension() {
+    use onnx2webnn::test_models::prelude::*;
+    for op in ["ReduceMean", "ReduceSum", "ReduceMin", "ReduceMax"] {
+        let fixture = model(
+            20,
+            graph(
+                "reduce",
+                vec![f32_input("x", &[2, 3])],
+                vec![f32_output("y", &[2])],
+                vec![node(
+                    op,
+                    "reduce",
+                    &["x", "axes"],
+                    &["y"],
+                    &[attr_int("keepdims", 0)],
+                )],
+                vec![i64_init("axes", &[1], &[-1])],
+            ),
+        );
+        for optimize in [false, true] {
+            assert_op_matches_ort_with_options(
+                fixture.clone(),
+                ExpectConvertOp::Success,
+                20,
+                &ConvertOptions {
+                    optimize,
+                    ..Default::default()
+                },
+            );
+        }
+    }
+}

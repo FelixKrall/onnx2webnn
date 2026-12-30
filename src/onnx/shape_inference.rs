@@ -712,23 +712,28 @@ pub fn infer_node_output_shape(
                 .map(|a| a.i != 0)
                 .unwrap_or(true);
 
-            // Axes: attribute (opset < 18) or constant second input (opset 18+).
-            let mut axes: Vec<i64> = node
-                .attribute
-                .iter()
-                .find(|a| a.name.as_str() == "axes")
-                .map(|a| a.ints.clone())
-                .unwrap_or_default();
-            if axes.is_empty() {
-                if let Some(axes_name) = ins.get(1).filter(|n| !n.is_empty()) {
-                    axes = const_values
-                        .get(axes_name.as_str())
-                        .cloned()
-                        .unwrap_or_default();
+            let axes = if let Some(name) = ins.get(1).filter(|n| !n.is_empty()) {
+                if initializers.get(name).is_some_and(|t| t.dims.contains(&0)) {
+                    Vec::new()
+                } else {
+                    const_values.get(name)?.clone()
                 }
-            }
+            } else {
+                node.attribute
+                    .iter()
+                    .find(|a| a.name == "axes")
+                    .map(|a| a.ints.clone())
+                    .unwrap_or_default()
+            };
 
             if axes.is_empty() {
+                if node
+                    .attribute
+                    .iter()
+                    .any(|a| a.name == "noop_with_empty_axes" && a.i != 0)
+                {
+                    return Some(input_shape.clone());
+                }
                 // Reduce all dimensions
                 if keepdims {
                     Some(vec![1; input_shape.len()])

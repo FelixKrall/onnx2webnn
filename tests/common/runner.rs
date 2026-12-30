@@ -17,7 +17,6 @@ use onnx2webnn::{convert_model_proto, ConvertOptions, ValidatedGraph};
 use prost::Message;
 use rustnn::graph::OperandDescriptor;
 use rustnn::mlcontext::{MLContext, MLTensor, MLTensorDescriptor};
-use rustnn::operator_enums::MLOperandDataType;
 use rustnn::{run_onnx_with_inputs, OnnxInput, TensorData};
 
 /// Expected outcome for operator-level conversion.
@@ -497,9 +496,7 @@ fn operand_descriptor_to_tensor_desc(desc: &OperandDescriptor) -> MLTensorDescri
         .into_iter()
         .map(|d| d as u64)
         .collect();
-    let data_type = MLOperandDataType::try_from(desc.data_type)
-        .expect("operand descriptor should map to WebNN type");
-    let mut tensor_desc = MLTensorDescriptor::new(data_type, shape);
+    let mut tensor_desc = MLTensorDescriptor::new(desc.data_type, shape);
     tensor_desc.set_readable(true);
     tensor_desc.set_writable(true);
     tensor_desc
