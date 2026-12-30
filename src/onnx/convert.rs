@@ -1676,6 +1676,15 @@ fn load_external_tensor_data(
     Ok(())
 }
 
+/// Check graph paths before lowering a model or creating output directories.
+pub(crate) fn check_webnn_path(path: &Path) -> Result<(), String> {
+    if path.extension().is_some_and(|ext| ext == "webnn") {
+        Ok(())
+    } else {
+        Err(format!("Expected a .webnn graph file: {}", path.display()))
+    }
+}
+
 pub fn convert_onnx<P: AsRef<Path>>(
     onnx_path: P,
     options: ConvertOptions,
@@ -2041,6 +2050,9 @@ fn prepare_model(
     mut model: ModelProto,
     options: &ConvertOptions,
 ) -> Result<OnnxConverter, OnnxError> {
+    if let Some(path) = &options.output_path {
+        check_webnn_path(path).map_err(OnnxError::Export)?;
+    }
     let source_nodes: Vec<_> = model
         .graph
         .as_ref()

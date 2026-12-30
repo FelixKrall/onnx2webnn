@@ -1,5 +1,5 @@
-> **Last edited:** `2026-11-08T18:11:41Z`<br>
-> **Checkout:** `backend-reporting` at `b519633`
+> **Last edited:** `2026-12-30T00:26:02Z`<br>
+> **Checkout:** `cleanup/webnn-only-io` at `bce78f9`
 >
 > **Freshness:** Use this document only when this provenance is recent relative to the relevant
 > code and commits; otherwise verify the implementation, tests, and Git history before relying
@@ -116,7 +116,7 @@ dynamic shapes or further specialization.
 | `--allow-missing-external-data` | Zero-fill absent external tensors for structural conversion |
 | `--experimental-dynamic-inputs` | Preserve unresolved symbolic dims as dynamic metadata during conversion |
 | `--backend NAME` | Optional graph-build backend; required for every numerical validation. Names: `onnx`, `coreml`, `trtx`, `litert`, `cann`, `burn-cpu`; the runtime must be compiled in and available |
-| `--webnn PATH` | On `validate`: one existing WebNN graph; omit for cache lookup |
+| `--webnn PATH` | Select an existing `.webnn` file for `validate`, or omit for cache lookup |
 
 Set logging with `RUST_LOG` (e.g. `info`, `debug`, or `onnx2webnn=trace`).
 
@@ -146,7 +146,7 @@ cargo run -- validate --onnx model.onnx --webnn model.webnn --input inputs.safet
 ### Validate existing artifacts
 
 `validate` never converts and errors if the graph is missing. Pass `--webnn` to select an
-existing WebNN file; omit it to use the same WebNN cache lookup as `convert`. The reference
+existing `.webnn` file. Omit it to use the same WebNN cache lookup as `convert`. The reference
 ONNX file is read directly from `--onnx`, so an explicit model/graph pair needs no ONNX cache copy. Relative and absolute paths are accepted. Reuse the
 conversion's pins and choose concrete execution dimensions through overrides or `--input`
 tensor shapes. These options never modify existing graphs; fixed graph dimensions must match
@@ -205,7 +205,7 @@ outside CI skips it. `O2W_MODEL_FETCH_JOBS`, `O2W_MODEL_TEST_JOBS`, and
 $env:O2W_MODELS = "dir=..\transformers_js_experiments\models"; cargo test --release --test model_skeletons
 ```
 
-Library API:
+Library exports and validation require `.webnn` graph paths. Omit `ConvertOptions::output_path` to build without saving.
 
 ```rust
 use onnx2webnn::{convert_onnx, ConvertOptions};

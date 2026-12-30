@@ -14,6 +14,36 @@ use onnx2webnn::{
 use prost::Message;
 
 #[test]
+fn graph_paths_require_webnn_for_export_and_reload() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.onnx");
+    let invalid = dir.path().join("model.json");
+    let model = model(
+        17,
+        graph(
+            "relu",
+            vec![f32_input("x", &[1])],
+            vec![f32_output("y", &[1])],
+            vec![node("Relu", "relu", &["x"], &["y"], &[])],
+            vec![],
+        ),
+    );
+    fs::write(&source, model.encode_to_vec()).unwrap();
+    let options = ConvertOptions {
+        output_path: Some(invalid.clone()),
+        ..ConvertOptions::default()
+    };
+    let err = export_onnx(&source, options).unwrap_err();
+    assert!(err.to_string().contains(".webnn"), "{err}");
+    assert!(!invalid.exists());
+    assert!(!invalid.with_extension("safetensors").exists());
+
+    fs::write(&invalid, "{}").unwrap();
+    let err = validate_cached_model(&source, &invalid).unwrap_err();
+    assert!(err.to_string().contains(".webnn"), "{err}");
+}
+
+#[test]
 fn saved_add_graph_reloads_and_matches_native_ort() {
     let dir = tempfile::tempdir().expect("temporary cache");
     let source = dir.path().join("source.onnx");

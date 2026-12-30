@@ -2,7 +2,7 @@
 mod quantized_inputs;
 
 use crate::onnx::builder::OnnxBuilder;
-use crate::onnx::convert::{OnnxError, ValidatedGraph};
+use crate::onnx::convert::{check_webnn_path, OnnxError, ValidatedGraph};
 use crate::protos::onnx::{
     tensor_shape_proto::dimension::Value as DimensionValue, type_proto::Value as TypeProtoValue,
     ModelProto, TensorProto_DataType, ValueInfoProto,
@@ -161,6 +161,7 @@ fn validate_with_inputs(
     pinned_inputs: &HashMap<String, i64>,
     backend: Option<Backend>,
 ) -> Result<ValidationSummary, OnnxError> {
+    check_webnn_path(webnn_path).map_err(OnnxError::Validation)?;
     let backend_options = match backend {
         Some(backend) => crate::onnx::convert::backend_context_options(backend),
         None => crate::onnx::convert::default_backend_context_options(),
